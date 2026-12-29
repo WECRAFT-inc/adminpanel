@@ -7345,8 +7345,8 @@ ACT.eventSave=function(b){var d=S.drawer,x=d.draft;x.err='';if(!x.n.trim())x.err
   var offAddr=null;if(x.allowOffline){var om=/^([A-Za-z0-9](?:[A-Za-z0-9.-]{0,253}[A-Za-z0-9])?)(?::(\d{1,5}))?$/.exec((x.offlineHost||'').trim());if(!om||om[1].indexOf('..')>=0||(om[2]&&(+om[2]<1||+om[2]>65535)))x.err=x.err||'indique l\'adresse du serveur des comptes hors-ligne (ex. play.example.fr:25565).';else offAddr=om[1].toLowerCase()+(om[2]&&+om[2]!==25565?':'+(+om[2]):'')}
   if(x.err){renderDrawer();return}
   x.offlineHost=x.allowOffline?offAddr:'';
-  var nw=!d.id;run(b,nw?'eventCreate':'eventSave',{id:d.id},x,{ok:nw?'Event créé'+(x.card?' avec son encart':''):'Event enregistré',target:x.n,close:true,after:function(){
-    var e={id:d.id||uid('e'),n:x.n,date:x.date,server:x.server,pack:x.pack,state:x.state,slots:+x.slots,desc:x.desc,requireMicrosoft:x.requireMicrosoft===true,allowOffline:x.allowOffline===true,offlineHost:x.allowOffline?x.offlineHost:'',apps:nw?[]:byId(DB.events,d.id).apps};
+  var nw=!d.id;run(b,nw?'eventCreate':'eventSave',{id:d.id},x,{ok:nw?'Event créé'+(x.card?' avec son encart':''):'Event enregistré',target:x.n,close:true,after:function(res){
+    var e={id:d.id||(res&&res.id)||uid('e'),n:x.n,date:x.date,server:x.server,pack:x.pack,state:x.state,slots:+x.slots,desc:x.desc,requireMicrosoft:x.requireMicrosoft===true,allowOffline:x.allowOffline===true,offlineHost:x.allowOffline?x.offlineHost:'',apps:nw?[]:byId(DB.events,d.id).apps};
     if(nw){DB.events.unshift(e);if(x.card)DB.cards.push({id:uid('c'),type:'event',tags:'',title:x.n,sub:new Date(x.date).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'short'}),c1:'#7c2d12',c2:'#f59e0b',dest:'relaunch',cta:'Voir l\'event',status:'draft',from:'',to:'',aud:'all',img:''})}
     else DB.events[DB.events.indexOf(byId(DB.events,d.id))]=e}})};
 ACT.openApps=function(b){openDrawer({kind:'apps',id:b.dataset.id})};
@@ -7357,7 +7357,7 @@ ACT.appDecide=function(b){var e=byId(DB.events,S.drawer.id),a=byId(e.apps,b.data
 ACT.partnerFeat=function(b){var p=DB.partners[+b.dataset.i];run(b,'partnerSave',{id:p.id},{featured:!p.featured},{ok:p.n+(p.featured?' n\'est plus mis en avant':' mis en avant'),target:p.n,after:function(){p.featured=!p.featured}})};
 ACT.openPartner=function(b){var id=b.dataset.id,p=id?clone(byId(DB.partners,id)):{n:'',ch:'',cat:'',featured:false,live:false,viewers:0};p.err='';openDrawer({kind:'partner',id:id||null,draft:p})};
 ACT.partnerSave=function(b){var d=S.drawer,x=d.draft;x.err='';if(!x.n.trim())x.err='indique un nom.';else if(!/^[A-Za-z0-9_]{3,25}$/.test(x.ch))x.err='le nom de chaîne Twitch ne contient que lettres, chiffres et _ (3 à 25 caractères).';if(x.err){renderDrawer();return}
-  var nw=!d.id;run(b,nw?'partnerCreate':'partnerSave',{id:d.id},x,{ok:x.n+(nw?' ajouté':' enregistré'),target:x.n,close:true,after:function(){var p={id:d.id||uid('p'),n:x.n,ch:x.ch,cat:x.cat,featured:x.featured,live:x.live,viewers:x.viewers};if(nw)DB.partners.push(p);else DB.partners[DB.partners.indexOf(byId(DB.partners,d.id))]=p}})};
+  var nw=!d.id;run(b,nw?'partnerCreate':'partnerSave',{id:d.id},x,{ok:x.n+(nw?' ajouté':' enregistré'),target:x.n,close:true,after:function(res){var p={id:d.id||(res&&res.id)||uid('p'),n:x.n,ch:x.ch,cat:x.cat,featured:x.featured,live:x.live,viewers:x.viewers};if(nw)DB.partners.push(p);else DB.partners[DB.partners.indexOf(byId(DB.partners,d.id))]=p}})};
 
 /* -- Modération -- */
 ACT.repF=function(b){S.f.rep=b.dataset.v;render()};
