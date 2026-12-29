@@ -1637,6 +1637,18 @@
               <option value="admin_remove">admin_remove</option>
             </select>
           </div>
+          <div class="form-field-check">
+            <label class="toggle"><input type="checkbox" id="give-gift" checked><span class="slider"></span></label>
+            <span style="font-size:13px;">Animation cadeau dans ReLaunch</span>
+          </div>
+          <div class="form-field">
+            <label>De la part de</label>
+            <input type="text" id="give-gift-from" maxlength="40">
+          </div>
+          <div class="form-field">
+            <label>Petit mot (facultatif)</label>
+            <input type="text" id="give-gift-msg" maxlength="140">
+          </div>
           <div class="form-field">
             <button class="btn-primary" onclick="submitGiveEclats()">Valider</button>
           </div>
@@ -2395,6 +2407,11 @@
     <div id="grantitem-selected-user" style="margin-top:8px;font-size:12px;color:var(--muted);"></div>
     <label class="field-label">Quantité</label>
     <input type="number" id="grantitem-quantity" value="1" min="1">
+    <label class="field-label"><input type="checkbox" id="grantitem-gift" checked style="width:auto;display:inline-block;margin:0 6px 0 0;vertical-align:middle;"> Animation cadeau dans ReLaunch</label>
+    <label class="field-label">De la part de</label>
+    <input type="text" id="grantitem-gift-from" maxlength="40">
+    <label class="field-label">Petit mot (facultatif)</label>
+    <input type="text" id="grantitem-gift-msg" maxlength="140">
     <div id="grantitem-error" style="margin-top:10px;color:var(--red);font-size:12px;display:none;"></div>
     <div class="modal-actions u-mt-18">
       <button onclick="closeGrantItem()">Annuler</button>
@@ -4700,13 +4717,25 @@ function pickGiveUser(i) {
   document.getElementById('give-selected-user').textContent =
     `Sélectionné : ${selectedGiveUser.pseudo} (${selectedGiveUser.discord_id}) — solde actuel : ${selectedGiveUser.eclats || 0} éclats`;
 }
+/** Expéditeur affiché dans le launcher ; le dernier choisi est reproposé. */
+const GIFT_FROM_KEY = 'relaunch_gift_from', GIFT_FROM_DEFAULT = 'L’équipe ReLaunch';
+function giftFrom() { try { return localStorage.getItem(GIFT_FROM_KEY) || GIFT_FROM_DEFAULT; } catch { return GIFT_FROM_DEFAULT; } }
+/** Champ « gift » attendu par le Worker : { from, message }, ou false (offert sans animation). */
+function giftBody(on, from, message) {
+  if (!on) return false;
+  const f = String(from || '').trim().slice(0, 40) || GIFT_FROM_DEFAULT;
+  try { localStorage.setItem(GIFT_FROM_KEY, f); } catch {}
+  return { from: f, message: String(message || '').trim().slice(0, 140) };
+}
+const giftFields = p => giftBody(document.getElementById(p + '-gift').checked, document.getElementById(p + '-gift-from').value, document.getElementById(p + '-gift-msg').value);
+document.addEventListener('DOMContentLoaded', () => ['give', 'grantitem'].forEach(p => { document.getElementById(p + '-gift-from').value = giftFrom(); }));
 async function submitGiveEclats() {
   if (!selectedGiveUser) { toast('Sélectionnez un membre dans la liste.', 'error'); return; }
   const amount = parseInt(document.getElementById('give-amount').value, 10);
   if (!Number.isFinite(amount) || amount === 0) { toast('Montant invalide (entier non nul).', 'error'); return; }
   const reason = document.getElementById('give-reason').value || undefined;
 
-  const data = await apiFetch('/admin/eclats/grant', 'POST', { discord_id: selectedGiveUser.discord_id, amount, reason });
+  const data = await apiFetch('/admin/eclats/grant', 'POST', { discord_id: selectedGiveUser.discord_id, amount, reason, gift: amount > 0 && giftFields('give') });
   if (data.ok) {
     toast(`${amount > 0 ? '+' : ''}${amount} éclats pour ${selectedGiveUser.pseudo}. Nouveau solde : ${data.balance}.`, 'success');
     selectedGiveUser.eclats = data.balance;
@@ -4900,7 +4929,7 @@ async function submitGrantItem() {
   }
   const id = document.getElementById('grantitem-id').value;
   const quantity = parseInt(document.getElementById('grantitem-quantity').value, 10) || 1;
-  const data = await apiFetch(`/admin/shop/${id}/grant`, 'POST', { discord_id: selectedGrantItemUser.discord_id, quantity });
+  const data = await apiFetch(`/admin/shop/${id}/grant`, 'POST', { discord_id: selectedGrantItemUser.discord_id, quantity, gift: giftFields('grantitem') });
   if (data.ok) {
     closeGrantItem();
     toast(`"${data.item}" x${data.quantity} offert à ${selectedGrantItemUser.pseudo}.`, 'success');
@@ -6741,10 +6770,13 @@ function lskinCodesBox(d){var x=d.draft,batches={};
     (x.newCodes&&x.newCodes.length?F('Codes générés',TA('newCodesTxt',x.newCodes.join('\n'),'rows="'+Math.min(10,x.newCodes.length+1)+'" readonly class="mono"'))+'<div class="row"><button class="btn sm" data-act="lskinCodesCopy">Copier les codes</button></div>':'')+'</div>'+
     (rows?'<div class="tw"><table><thead><tr><th>Lot</th><th>Codes</th><th>Utilisations restantes</th><th>État</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>':'')+'</section>';
 }
+/** Animation montrée au joueur dans ReLaunch : expéditeur et petit mot, ou rien. */
+function giftBox(x){return CHK('gift',x.gift!==false,'Animation cadeau dans ReLaunch')+'<div class="two">'+F('De la part de',I('giftFrom',x.giftFrom===undefined?giftFrom():x.giftFrom,'maxlength="40"'))+F('Petit mot (facultatif)',I('giftMsg',x.giftMsg||'','maxlength="140" placeholder="Merci pour ton aide !"'))+'</div>'}
+function giftOf(x){return giftBody(x.gift!==false,x.giftFrom===undefined?giftFrom():x.giftFrom,x.giftMsg)}
 DR.grant=function(d){var x=d.draft;
   return {title:'Offrir un skin du launcher',
     body:errBox(x)+'<div class="form">'+F('Joueur','<input type="text" data-k="player" value="'+esc(x.player)+'" placeholder="Identifiant Discord, pseudo ReLink ou pseudo Minecraft">')+
-      F('Skin',SEL('skin',x.skin,DB.lskins.filter(function(k){return k.id!=='none'}).map(function(k){return [k.id,k.n]})))+F('Motif',I('reason',x.reason,'placeholder="Gagnant de l\'event Terres Brûlées"'),'Visible dans le journal d\'audit')+'</div>',
+      F('Skin',SEL('skin',x.skin,DB.lskins.filter(function(k){return k.id!=='none'}).map(function(k){return [k.id,k.n]})))+F('Motif',I('reason',x.reason,'placeholder="Gagnant de l\'event Terres Brûlées"'),'Visible dans le journal d\'audit')+giftBox(x)+'</div>',
     foot:'<button class="btn ghost" data-act="closeDrawer">Annuler</button><button class="btn pri" data-act="grantSave">'+IC.gift+'Offrir</button>'};
 };
 DR.grade=function(d){var x=d.draft;
@@ -6763,7 +6795,7 @@ DR.grade=function(d){var x=d.draft;
         '<div class="form">'+F('Retirer à un joueur',I('out',x.out||'','placeholder="Pseudo ou identifiant Discord"'))+'<div class="row"><button class="btn sm danger" data-act="gradeUngrant">Retirer le grade</button></div></div></section>':''),
     foot:(d.id?'<button class="btn danger" data-act="gradeDelete" data-id="'+esc(d.id)+'" style="margin-right:auto">Supprimer</button>':'')+'<button class="btn ghost" data-act="closeDrawer">Annuler</button><button class="btn pri" data-act="gradeSave">'+(d.id?'Enregistrer':'Créer le grade')+'</button>'};
 };
-function gradeGrantFields(x){return errBox({err:x.grantErr})+'<div class="form">'+F('Offrir à',TA('players',x.players||'','rows="3" placeholder="Un joueur par ligne"'),'Pseudo ReLink, pseudo Minecraft ou identifiant Discord. 100 joueurs à la fois.')+'</div>'}
+function gradeGrantFields(x){return errBox({err:x.grantErr})+'<div class="form">'+F('Offrir à',TA('players',x.players||'','rows="3" placeholder="Un joueur par ligne"'),'Pseudo ReLink, pseudo Minecraft ou identifiant Discord. 100 joueurs à la fois.')+giftBox(x)+'</div>'}
 function gradeCodesBox(d){var x=d.draft,g=byId(GR.list||[],d.id)||{codes:[]};
   var rows=(g.codes||[]).map(function(b){return '<tr><td>'+esc(b.label||'—')+'</td><td class="num">'+b.codes+'</td><td class="num">'+fmt(b.revoked?0:b.usesLeft)+' / '+fmt(b.uses)+'</td><td>'+(b.revoked?st('off','Désactivé'):b.expiresAt&&Date.parse(b.expiresAt)<Date.now()?st('off','Expiré'):b.usesLeft<1?st('off','Épuisé'):st('ok',b.expiresAt?'Jusqu’au '+new Date(b.expiresAt).toLocaleDateString('fr-FR'):'Sans fin'))+'</td><td class="num">'+(b.revoked?'':'<button class="btn sm danger" data-act="gradeCodesRevoke" data-id="'+esc(b.batchId)+'">Désactiver</button>')+'</td></tr>'}).join('');
   return '<section class="panel u-bg-panel-2"><header><div><h2>Codes de déblocage</h2><p>Le joueur entre le code dans Profil → Grades. Les codes ne s’affichent qu’une fois : copie-les tout de suite.</p></div></header>'+errBox({err:x.codeErr})+
@@ -7147,7 +7179,7 @@ ACT.openGrant=function(){openDrawer({kind:'grant',draft:{player:'',skin:DB.lskin
 ACT.grantSave=function(b){var x=S.drawer.draft,k=byId(DB.lskins,x.skin);x.err='';
   if(!x.player.trim())x.err='indique le pseudo ou l\'identifiant ReLink du joueur.';else if(!x.reason.trim())x.err='indique un motif.';
   if(x.err){renderDrawer();return}
-  run(b,'lskinGrant',{id:k.id},{player:x.player.trim(),reason:x.reason},{ok:k.n+' offert à '+x.player.trim(),target:x.player.trim()+' · '+k.n,close:true,after:function(){k.owners++}})};
+  run(b,'lskinGrant',{id:k.id},{player:x.player.trim(),reason:x.reason,gift:giftOf(x)},{ok:k.n+' offert à '+x.player.trim(),target:x.player.trim()+' · '+k.n,close:true,after:function(){k.owners++}})};
 
 
 /* -- Grades -- */
@@ -7187,7 +7219,7 @@ ACT.gradeGrant=function(b){var d=S.drawer,x=d.draft,g=byId(GR.list,d.id||x.grade
   var players=String(x.players||'').split(/[\n,;]+/).map(function(p){return p.trim()}).filter(Boolean).filter(function(p,i,a){return a.indexOf(p)===i});
   if(!players.length)x.grantErr='indique au moins un joueur.';else if(players.length>100)x.grantErr='100 joueurs au plus à la fois.';
   if(x.grantErr){renderDrawer();return}
-  run(b,'gradeGrant',{id:g.id},{players:players},{target:g.name+' · '+players.length+' joueur(s)',ok:function(res){var n=(res.granted||players).length;return n+' joueur'+(n>1?'s ont':' a')+' reçu « '+g.name+' »'+((res.already||[]).length?', '+res.already.length+' l’avai'+(res.already.length>1?'en':'')+'t déjà':'')},after:function(res){
+  run(b,'gradeGrant',{id:g.id},{players:players,gift:giftOf(x)},{target:g.name+' · '+players.length+' joueur(s)',ok:function(res){var n=(res.granted||players).length;return n+' joueur'+(n>1?'s ont':' a')+' reçu « '+g.name+' »'+((res.already||[]).length?', '+res.already.length+' l’avai'+(res.already.length>1?'en':'')+'t déjà':'')},after:function(res){
     g.owners=(g.owners||0)+(res.granted||players).length;
     var ko=(res.unknown||[]).concat(res.ambiguous||[]);x.players=ko.join('\n');
     if((res.unknown||[]).length)x.grantErr='introuvable : '+res.unknown.join(', ')+'.';
