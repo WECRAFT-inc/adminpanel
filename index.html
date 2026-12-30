@@ -6072,6 +6072,9 @@ var ROUTES={
   lskinSave:['PUT','/admin/launcher-skins/:id','Modifier un skin du launcher'],
   lskinCreate:['POST','/admin/launcher-skins','Créer un skin du launcher'],
   lskinGrant:['POST','/admin/launcher-skins/:id/grant','Offrir un skin du launcher à un joueur'],
+  lskinUngrant:['DELETE','/admin/launcher-skins/:id/grants/:player','Retirer un skin du launcher à un joueur'],
+  lskinHolders:['GET','/admin/launcher-skins/holders','Lister les joueurs qui ont chaque skin'],
+  gradeHolders:['GET','/admin/grades/holders','Lister les joueurs qui ont chaque grade'],
   lskinFile:['POST','/admin/launcher-skins/:id/file','Publier le fichier .rlskin signé d’un skin'],
   lskinCodes:['POST','/admin/launcher-skins/:id/codes','Générer des codes de déblocage d’un skin (events, succès…)'],
   lskinCodesRevoke:['DELETE','/admin/skin-codes/:id','Désactiver un lot de codes de déblocage'],
@@ -6543,10 +6546,12 @@ var HOWP={event:'Event',ach:'Succès',shop:'Shop',premium:'Premium',code:'Code',
 function howLabel(h){if(HOW[h])return HOW[h];return String(h||'free').split('+').map(function(k,i){var t=HOWP[k]||k;return i?t.toLowerCase():t}).join(' ou ')}
 function codeBatches(k){var b={};DB.skinCodes.forEach(function(c){if(c.skinId===k.id&&!c.revoked&&!(c.expiresAt&&Date.parse(c.expiresAt)<Date.now()))b[c.batchId||'?']=1});return Object.keys(b).length}
 var LSST={published:['ok','Publié'],soon:['info','À venir'],off:['off','Désactivé']};
+/** Nombre de joueurs, cliquable : ouvre la liste filtrée sur ce skin ou ce grade. */
+function ownersBtn(type,x,name){return x.owners?'<button class="btn sm ghost" data-act="openHolders" data-type="'+type+'" data-id="'+esc(x.id)+'" aria-label="Voir les joueurs qui ont '+esc(name)+'">'+fmt(x.owners)+'</button>':'0'}
 SEC.lskins=function(){
-  return '<div class="spread"><p class="sub">Les skins changent tout le launcher. Ceux marqués « À venir » apparaissent verrouillés dans le catalogue des joueurs.</p><div class="row"><button class="btn pri" data-act="openNewLskin">'+IC.plus+'Nouveau skin</button><button class="btn" data-act="openGrant">'+IC.gift+'Offrir un skin</button></div></div>'+
+  return '<div class="spread"><p class="sub">Les skins changent tout le launcher. Ceux marqués « À venir » apparaissent verrouillés dans le catalogue des joueurs.</p><div class="row"><button class="btn pri" data-act="openNewLskin">'+IC.plus+'Nouveau skin</button><button class="btn" data-act="openGrant">'+IC.gift+'Offrir un skin</button><button class="btn" data-act="openHolders" data-type="skins">Liste des joueurs</button></div></div>'+
   '<div class="tw"><table><thead><tr><th>Skin</th><th>État</th><th>Déblocage</th><th>Prix</th><th>Versions</th><th>Thème du joueur</th><th>Fichier</th><th>Détenteurs</th><th></th></tr></thead><tbody>'+DB.lskins.map(function(k){var s=LSST[k.status];
-    return '<tr><td><b>'+esc(k.n)+'</b></td><td>'+st(s[0],s[1])+'</td><td>'+esc(howLabel(k.how))+(codeBatches(k)?' <small class="soft">· '+codeBatches(k)+' lot'+(codeBatches(k)>1?'s':'')+' de codes</small>':'')+'</td><td class="num">'+(k.price?fmt(k.price)+' éclats':'—')+'</td><td><div class="chips"><span class="tag">Standard</span>'+(k.lg?'<span class="tag">Liquid Glass</span>':'')+(k.mat?'<span class="tag">Mat</span>':'')+'</div></td><td>'+(k.themed?'Suit le thème':'Couleurs imposées')+'</td><td>'+(k.file&&k.file.id?st('ok','v'+esc(k.file.version)):st('off','Aucun'))+'</td><td class="num">'+fmt(k.owners)+'</td><td><div class="acts">'+(k.id!=='none'?'<button class="btn sm ghost" data-act="openLskin" data-id="'+k.id+'">Modifier</button><button class="iconbtn" data-act="lskinDelete" data-id="'+k.id+'" aria-label="Supprimer le skin">'+IC.trash+'</button>':'')+'</div></td></tr>'}).join('')+'</tbody></table></div>';
+    return '<tr><td><b>'+esc(k.n)+'</b></td><td>'+st(s[0],s[1])+'</td><td>'+esc(howLabel(k.how))+(codeBatches(k)?' <small class="soft">· '+codeBatches(k)+' lot'+(codeBatches(k)>1?'s':'')+' de codes</small>':'')+'</td><td class="num">'+(k.price?fmt(k.price)+' éclats':'—')+'</td><td><div class="chips"><span class="tag">Standard</span>'+(k.lg?'<span class="tag">Liquid Glass</span>':'')+(k.mat?'<span class="tag">Mat</span>':'')+'</div></td><td>'+(k.themed?'Suit le thème':'Couleurs imposées')+'</td><td>'+(k.file&&k.file.id?st('ok','v'+esc(k.file.version)):st('off','Aucun'))+'</td><td class="num">'+ownersBtn('skins',k,k.n)+'</td><td><div class="acts">'+(k.id!=='none'?'<button class="btn sm ghost" data-act="openLskin" data-id="'+k.id+'">Modifier</button><button class="iconbtn" data-act="lskinDelete" data-id="'+k.id+'" aria-label="Supprimer le skin">'+IC.trash+'</button>':'')+'</div></td></tr>'}).join('')+'</tbody></table></div>';
 };
 
 /* ---------- Grades (module relink-grades.js du Worker) ----------
@@ -6587,9 +6592,9 @@ SEC.grades=function(){
     setTimeout(loadGrades,0);
     return '<section class="panel"><p class="soft">Chargement des grades…</p></section>';
   }
-  return '<div class="spread"><p class="sub">Les joueurs les voient dans Profil → Grades. Un changement ici arrive dans le launcher sans mise à jour.</p><div class="row"><button class="btn pri" data-act="openGrade">'+IC.plus+'Nouveau grade</button><button class="btn" data-act="openGradeGrant"'+(GR.list.length?'':' disabled')+'>'+IC.gift+'Offrir un grade</button><button class="btn ghost" data-act="gradesReload">Actualiser</button></div></div>'+
+  return '<div class="spread"><p class="sub">Les joueurs les voient dans Profil → Grades. Un changement ici arrive dans le launcher sans mise à jour.</p><div class="row"><button class="btn pri" data-act="openGrade">'+IC.plus+'Nouveau grade</button><button class="btn" data-act="openGradeGrant"'+(GR.list.length?'':' disabled')+'>'+IC.gift+'Offrir un grade</button><button class="btn" data-act="openHolders" data-type="grades"'+(GR.list.length?'':' disabled')+'>Liste des joueurs</button><button class="btn ghost" data-act="gradesReload">Actualiser</button></div></div>'+
   '<div class="tw"><table><thead><tr><th>Grade</th><th>État</th><th>Condition</th><th>Codes</th><th>Joueurs</th><th></th></tr></thead><tbody>'+(GR.list.map(function(g){var n=liveBatches(g);
-    return '<tr><td><div class="row" style="flex-wrap:nowrap">'+gradeImg(g,32)+'<b>'+esc(g.name)+'</b>'+(g.secret?'<span class="tag">Secret</span>':'')+'</div></td><td>'+gradeState(g)+'</td><td>'+esc(gradeCond(g))+'</td><td>'+(n?n+' lot'+(n>1?'s':'')+' actif'+(n>1?'s':''):'<span class="faint">—</span>')+'</td><td class="num">'+fmt(g.owners||0)+'</td><td><div class="acts"><button class="btn sm ghost" data-act="openGrade" data-id="'+esc(g.id)+'">Modifier</button><button class="iconbtn" data-act="gradeCopy" data-id="'+esc(g.id)+'" aria-label="Dupliquer le grade '+esc(g.name)+'">'+IC.copy+'</button><button class="iconbtn" data-act="gradeDelete" data-id="'+esc(g.id)+'" aria-label="Supprimer le grade '+esc(g.name)+'">'+IC.trash+'</button></div></td></tr>'}).join('')||'<tr><td colspan="6" class="faint">Aucun grade.</td></tr>')+'</tbody></table></div>';
+    return '<tr><td><div class="row" style="flex-wrap:nowrap">'+gradeImg(g,32)+'<b>'+esc(g.name)+'</b>'+(g.secret?'<span class="tag">Secret</span>':'')+'</div></td><td>'+gradeState(g)+'</td><td>'+esc(gradeCond(g))+'</td><td>'+(n?n+' lot'+(n>1?'s':'')+' actif'+(n>1?'s':''):'<span class="faint">—</span>')+'</td><td class="num">'+ownersBtn('grades',g,g.name)+'</td><td><div class="acts"><button class="btn sm ghost" data-act="openGrade" data-id="'+esc(g.id)+'">Modifier</button><button class="iconbtn" data-act="gradeCopy" data-id="'+esc(g.id)+'" aria-label="Dupliquer le grade '+esc(g.name)+'">'+IC.copy+'</button><button class="iconbtn" data-act="gradeDelete" data-id="'+esc(g.id)+'" aria-label="Supprimer le grade '+esc(g.name)+'">'+IC.trash+'</button></div></td></tr>'}).join('')||'<tr><td colspan="6" class="faint">Aucun grade.</td></tr>')+'</tbody></table></div>';
 };
 
 /* ---------- Modpacks ---------- */
@@ -6755,7 +6760,7 @@ DR.lskin=function(d){var x=d.draft;
         '<div class="form"><div class="two">'+F('Version du fichier',I('fver',x.fver||'','class="mono" placeholder="1.0.0"'))+'<div></div></div>'+
         F('Archive',fileBox('lskinFile','Fichier .rlskin','.rlskin,.zip',x.upName?x.upName+' · '+x.upSize:''),x.upSha?'SHA-256 : <span class="hash">'+x.upSha+'</span>':'Fabriquée et signée avec tools/relaunch-skin.mjs.')+
         F('Signature',fileBox('lskinSig','Fichier .sig','.sig,.txt',x.upSig||''))+
-        '<div class="row"><button class="btn sm pri" data-act="lskinUpload">'+IC.upload+'Publier ce fichier</button>'+(x.file&&x.file.id?'<button class="btn sm danger" data-act="lskinFileRemove">Retirer le fichier publié</button>':'')+'</div></div></section>'+lskinCodesBox(d):'<p class="sub">Enregistre d’abord la fiche : l’envoi du fichier .rlskin se fait ensuite depuis « Modifier ».</p>'),
+        '<div class="row"><button class="btn sm pri" data-act="lskinUpload">'+IC.upload+'Publier ce fichier</button>'+(x.file&&x.file.id?'<button class="btn sm danger" data-act="lskinFileRemove">Retirer le fichier publié</button>':'')+'</div></div></section>'+lskinCodesBox(d)+playersBox('skins',d):'<p class="sub">Enregistre d’abord la fiche : l’envoi du fichier .rlskin se fait ensuite depuis « Modifier ».</p>'),
     foot:(d.id?'<button class="btn danger" data-act="lskinDelete" data-id="'+esc(d.id)+'" style="margin-right:auto">Supprimer</button>':'')+'<button class="btn ghost" data-act="closeDrawer">Annuler</button><button class="btn pri" data-act="lskinSave">Enregistrer</button>'};
 };
 /* Codes de déblocage : un code = un skin, N utilisations ; montré une seule fois (le Worker ne garde qu’une empreinte). */
@@ -6774,10 +6779,8 @@ function lskinCodesBox(d){var x=d.draft,batches={};
 function giftBox(x){return CHK('gift',x.gift!==false,'Animation cadeau dans ReLaunch')+'<div class="two">'+F('De la part de',I('giftFrom',x.giftFrom===undefined?giftFrom():x.giftFrom,'maxlength="40"'))+F('Petit mot (facultatif)',I('giftMsg',x.giftMsg||'','maxlength="140" placeholder="Merci pour ton aide !"'))+'</div>'}
 function giftOf(x){return giftBody(x.gift!==false,x.giftFrom===undefined?giftFrom():x.giftFrom,x.giftMsg)}
 DR.grant=function(d){var x=d.draft;
-  return {title:'Offrir un skin du launcher',
-    body:errBox(x)+'<div class="form">'+F('Joueur','<input type="text" data-k="player" value="'+esc(x.player)+'" placeholder="Identifiant Discord, pseudo ReLink ou pseudo Minecraft">')+
-      F('Skin',SEL('skin',x.skin,DB.lskins.filter(function(k){return k.id!=='none'}).map(function(k){return [k.id,k.n]})))+F('Motif',I('reason',x.reason,'placeholder="Gagnant de l\'event Terres Brûlées"'),'Visible dans le journal d\'audit')+giftBox(x)+'</div>',
-    foot:'<button class="btn ghost" data-act="closeDrawer">Annuler</button><button class="btn pri" data-act="grantSave">'+IC.gift+'Offrir</button>'};
+  return {title:'Offrir un skin du launcher',body:'<div class="form">'+F('Skin',SEL('skin',x.skin,HOLD.skins.list().map(function(k){return [k.id,k.n]})))+'</div>'+grantFields(x,'skins'),
+    foot:'<button class="btn ghost" data-act="closeDrawer">Annuler</button><button class="btn pri" data-act="give" data-type="skins">'+IC.gift+'Offrir</button>'};
 };
 DR.grade=function(d){var x=d.draft;
   return {title:d.id?'Grade · '+(x.name||''):'Nouveau grade',
@@ -6790,12 +6793,31 @@ DR.grade=function(d){var x=d.draft;
        '<p class="soft">'+(d.id?'Génère des codes ou offre le grade plus bas.':'Enregistre le grade, puis rouvre-le pour générer des codes ou l’offrir.')+'</p>')+
       '<div class="field"><span>État</span>'+SEG('state',x.state,[['on','Actif'],['off','Désactivé']])+'<small>Désactivé : personne ne peut plus l’obtenir, ceux qui l’ont le gardent.</small></div>'+
       CHK('secret',x.secret,'Secret : caché aux joueurs qui ne l’ont pas encore')+'</div>'+
-      (d.id?gradeCodesBox(d)+'<section class="panel u-bg-panel-2"><header><div><h2>Joueurs</h2><p>'+fmt((byId(GR.list||[],d.id)||{}).owners||0)+' joueur(s) ont ce grade.</p></div></header>'+gradeGrantFields(x)+
-        '<div class="row"><button class="btn sm pri" data-act="gradeGrant" data-id="'+esc(d.id)+'">'+IC.gift+'Offrir</button></div>'+
-        '<div class="form">'+F('Retirer à un joueur',I('out',x.out||'','placeholder="Pseudo ou identifiant Discord"'))+'<div class="row"><button class="btn sm danger" data-act="gradeUngrant">Retirer le grade</button></div></div></section>':''),
+      (d.id?gradeCodesBox(d)+playersBox('grades',d):''),
     foot:(d.id?'<button class="btn danger" data-act="gradeDelete" data-id="'+esc(d.id)+'" style="margin-right:auto">Supprimer</button>':'')+'<button class="btn ghost" data-act="closeDrawer">Annuler</button><button class="btn pri" data-act="gradeSave">'+(d.id?'Enregistrer':'Créer le grade')+'</button>'};
 };
-function gradeGrantFields(x){return errBox({err:x.grantErr})+'<div class="form">'+F('Offrir à',TA('players',x.players||'','rows="3" placeholder="Un joueur par ligne"'),'Pseudo ReLink, pseudo Minecraft ou identifiant Discord. 100 joueurs à la fois.')+giftBox(x)+'</div>'}
+function grantFields(x,type){return errBox({err:x.grantErr})+'<div class="form">'+F('Offrir à',TA('players',x.players||'','rows="3" placeholder="Un joueur par ligne"'),'Pseudo ReLink, pseudo Minecraft ou identifiant Discord. 100 joueurs à la fois.')+(type==='skins'?F('Motif (facultatif)',I('reason',x.reason||'','maxlength="200" placeholder="Gagnant de l’event"'),'Visible seulement dans le journal d’audit.'):'')+giftBox(x)+'</div>'}
+/* Skins et grades partagent le don, le retrait et la liste des joueurs. */
+var HOLD={
+  skins:{list:function(){return DB.lskins.filter(function(k){return k.id!=='none'})},name:function(k){return k.n},one:'skin',all:'Tous les skins',get:'lskinHolders',take:'lskinUngrant',give:'lskinGrant'},
+  grades:{list:function(){return GR.list||[]},name:function(g){return g.name},one:'grade',all:'Tous les grades',get:'gradeHolders',take:'gradeUngrant',give:'gradeGrant'}};
+var VIA={staff:'Offert',admin:'Offert',code:'Code',shop:'Boutique',play:'Temps de jeu',age:'Ancienneté'};
+/** Bloc « Joueurs » d'une fiche de skin ou de grade. */
+function playersBox(type,d){var h=HOLD[type],n=(byId(h.list(),d.id)||{}).owners||0,x=d.draft;
+  return '<section class="panel u-bg-panel-2"><header><div><h2>Joueurs</h2><p>'+(n?fmt(n)+' joueur'+(n>1?'s ont':' a')+' ce '+h.one+'.':'Personne n’a encore ce '+h.one+'.')+'</p></div></header>'+grantFields(x,type)+
+    '<div class="row"><button class="btn sm pri" data-act="give" data-type="'+type+'">'+IC.gift+'Offrir</button></div>'+
+    '<div class="form">'+F('Retirer à un joueur',I('out',x.out||'','placeholder="Pseudo ou identifiant Discord"'))+'<div class="row"><button class="btn sm danger" data-act="takeBack" data-type="'+type+'">Retirer le '+h.one+'</button></div></div></section>'}
+/** Liste des joueurs, filtrée par skin ou par grade. */
+DR.holders=function(d){var h=HOLD[d.type],x=d.draft,items=h.list(),rows=(d.rows||[]).filter(function(p){return !x.ref||p.ref===x.ref}),people={};
+  rows.forEach(function(p){people[p.player]=1});var n=Object.keys(people).length;
+  return {title:'Joueurs · '+(d.type==='skins'?'skins du launcher':'grades'),
+    body:'<div class="form">'+F(d.type==='skins'?'Skin':'Grade',SEL('ref',x.ref,[['',h.all]].concat(items.map(function(k){return [k.id,h.name(k)+' ('+fmt(k.owners||0)+')']})),true))+'</div>'+
+      (d.err?errBox(d):!d.rows?'<p class="soft">Chargement des joueurs…</p>':
+      '<p class="soft">'+(n?fmt(n)+' joueur'+(n>1?'s':''):'Aucun joueur')+(d.rows.length>=5000?' (les 5 000 attributions les plus récentes)':'')+'</p>'+
+      (rows.length?'<div class="tw"><table><thead><tr><th>Joueur</th>'+(x.ref?'':'<th>'+(d.type==='skins'?'Skin':'Grade')+'</th>')+'<th>Obtenu</th><th></th></tr></thead><tbody>'+rows.map(function(p){var k=byId(items,p.ref),who=p.pseudo||p.player;
+        return '<tr><td><b>'+esc(who)+'</b>'+(p.mc&&p.mc!==p.pseudo?'<br><small class="soft">Minecraft : '+esc(p.mc)+'</small>':'')+'</td>'+(x.ref?'':'<td>'+esc(k?h.name(k):'Supprimé')+'</td>')+'<td>'+esc(VIA[p.via]||p.via||'—')+(p.at?'<br><small class="soft">'+new Date(p.at).toLocaleDateString('fr-FR')+'</small>':'')+'</td><td class="num">'+(k?'<button class="btn sm danger" data-act="takeRow" data-ref="'+esc(p.ref)+'" data-player="'+esc(p.player)+'" aria-label="Retirer '+esc(h.name(k))+' à '+esc(who)+'">Retirer</button>':'')+'</td></tr>'}).join('')+'</tbody></table></div>':'')),
+    foot:'<button class="btn ghost" data-act="holdersReload">Actualiser</button><button class="btn" data-act="closeDrawer">Fermer</button>'};
+};
 function gradeCodesBox(d){var x=d.draft,g=byId(GR.list||[],d.id)||{codes:[]};
   var rows=(g.codes||[]).map(function(b){return '<tr><td>'+esc(b.label||'—')+'</td><td class="num">'+b.codes+'</td><td class="num">'+fmt(b.revoked?0:b.usesLeft)+' / '+fmt(b.uses)+'</td><td>'+(b.revoked?st('off','Désactivé'):b.expiresAt&&Date.parse(b.expiresAt)<Date.now()?st('off','Expiré'):b.usesLeft<1?st('off','Épuisé'):st('ok',b.expiresAt?'Jusqu’au '+new Date(b.expiresAt).toLocaleDateString('fr-FR'):'Sans fin'))+'</td><td class="num">'+(b.revoked?'':'<button class="btn sm danger" data-act="gradeCodesRevoke" data-id="'+esc(b.batchId)+'">Désactiver</button>')+'</td></tr>'}).join('');
   return '<section class="panel u-bg-panel-2"><header><div><h2>Codes de déblocage</h2><p>Le joueur entre le code dans Profil → Grades. Les codes ne s’affichent qu’une fois : copie-les tout de suite.</p></div></header>'+errBox({err:x.codeErr})+
@@ -6806,8 +6828,8 @@ function gradeCodesBox(d){var x=d.draft,g=byId(GR.list||[],d.id)||{codes:[]};
     (rows?'<div class="tw"><table><thead><tr><th>Lot</th><th>Codes</th><th>Restant</th><th>État</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>':'')+'</section>';
 }
 DR.gradeGrant=function(d){var x=d.draft;
-  return {title:'Offrir un grade',body:'<div class="form">'+F('Grade',SEL('grade',x.grade,(GR.list||[]).map(function(g){return [g.id,g.name]})))+'</div>'+gradeGrantFields(x),
-    foot:'<button class="btn ghost" data-act="closeDrawer">Annuler</button><button class="btn pri" data-act="gradeGrant">'+IC.gift+'Offrir</button>'};
+  return {title:'Offrir un grade',body:'<div class="form">'+F('Grade',SEL('grade',x.grade,(GR.list||[]).map(function(g){return [g.id,g.name]})))+'</div>'+grantFields(x,'grades'),
+    foot:'<button class="btn ghost" data-act="closeDrawer">Annuler</button><button class="btn pri" data-act="give" data-type="grades">'+IC.gift+'Offrir</button>'};
 };
 DR.pack=function(d){var m=byId(DB.modpacks,d.id),x=d.draft,s=x.summary;
   return {title:'Nouvelle version · '+m.n,
@@ -7175,11 +7197,7 @@ ACT.lskinFileRemove=async function(b){var d=S.drawer,x=d.draft,k=byId(DB.lskins,
 FILE.lskinFile=async function(f){var x=S.drawer.draft;if(f.size>40*1048576){toast('Archive trop lourde','40 Mo maximum.','err');return}
   x.upFile=f;x.upName=f.name;x.upSize=sizeOf(f.size);x.upSha='';x.upSigFile=null;x.upSig='';renderDrawer();try{x.upSha=await sha256(f)}catch(e){x.upFile=null;toast('Empreinte impossible',e.message,'err')}renderDrawer()};
 FILE.lskinSig=function(f){var x=S.drawer.draft;x.upSig=f.name;x.upSigFile=f;renderDrawer()};
-ACT.openGrant=function(){openDrawer({kind:'grant',draft:{player:'',skin:DB.lskins[0]?.id||'',reason:'',err:''}})};
-ACT.grantSave=function(b){var x=S.drawer.draft,k=byId(DB.lskins,x.skin);x.err='';
-  if(!x.player.trim())x.err='indique le pseudo ou l\'identifiant ReLink du joueur.';else if(!x.reason.trim())x.err='indique un motif.';
-  if(x.err){renderDrawer();return}
-  run(b,'lskinGrant',{id:k.id},{player:x.player.trim(),reason:x.reason,gift:giftOf(x)},{ok:k.n+' offert à '+x.player.trim(),target:x.player.trim()+' · '+k.n,close:true,after:function(){k.owners++}})};
+ACT.openGrant=function(){openDrawer({kind:'grant',draft:{skin:(HOLD.skins.list()[0]||{}).id||'',players:''}})};
 
 
 /* -- Grades -- */
@@ -7215,19 +7233,25 @@ ACT.gradeCodesRevoke=async function(b){var id=b.dataset.id,g=byId(GR.list,S.draw
   if(!(await confirmBox({title:'Désactiver ce lot de codes ?',text:'Les codes non utilisés ne marcheront plus. Les joueurs qui ont déjà le grade le gardent.',ok:'Désactiver',danger:true})))return;
   run(b,'gradeCodesRevoke',{id:id},null,{ok:'Lot de codes désactivé',target:g.name,after:function(){g.codes.forEach(function(c){if(c.batchId===id)c.revoked=true})}})};
 ACT.openGradeGrant=function(){openDrawer({kind:'gradeGrant',draft:{grade:GR.list[0].id,players:''}})};
-ACT.gradeGrant=function(b){var d=S.drawer,x=d.draft,g=byId(GR.list,d.id||x.grade);x.grantErr='';
+/** Offre un skin ou un grade à plusieurs joueurs ; ceux que le Worker n'a pas trouvés restent dans la case. */
+ACT.give=function(b){var type=b.dataset.type,h=HOLD[type],d=S.drawer,x=d.draft,g=byId(h.list(),d.id||x.skin||x.grade);x.grantErr='';
   var players=String(x.players||'').split(/[\n,;]+/).map(function(p){return p.trim()}).filter(Boolean).filter(function(p,i,a){return a.indexOf(p)===i});
-  if(!players.length)x.grantErr='indique au moins un joueur.';else if(players.length>100)x.grantErr='100 joueurs au plus à la fois.';
+  if(!g)x.grantErr='choisis un '+h.one+'.';else if(!players.length)x.grantErr='indique au moins un joueur.';else if(players.length>100)x.grantErr='100 joueurs au plus à la fois.';
   if(x.grantErr){renderDrawer();return}
-  run(b,'gradeGrant',{id:g.id},{players:players,gift:giftOf(x)},{target:g.name+' · '+players.length+' joueur(s)',ok:function(res){var n=(res.granted||players).length;return n+' joueur'+(n>1?'s ont':' a')+' reçu « '+g.name+' »'+((res.already||[]).length?', '+res.already.length+' l’avai'+(res.already.length>1?'en':'')+'t déjà':'')},after:function(res){
+  var body={players:players,gift:giftOf(x)};if(type==='skins')body.reason=String(x.reason||'').trim();
+  run(b,h.give,{id:g.id},body,{target:h.name(g)+' · '+players.length+' joueur(s)',ok:function(res){var n=(res.granted||players).length;return n+' joueur'+(n>1?'s ont':' a')+' reçu « '+h.name(g)+' »'+((res.already||[]).length?', '+res.already.length+' l’avai'+(res.already.length>1?'en':'')+'t déjà':'')},after:function(res){
     g.owners=(g.owners||0)+(res.granted||players).length;
     var ko=(res.unknown||[]).concat(res.ambiguous||[]);x.players=ko.join('\n');
     if((res.unknown||[]).length)x.grantErr='introuvable : '+res.unknown.join(', ')+'.';
     if((res.ambiguous||[]).length)x.grantErr+=(x.grantErr?' ':'')+'plusieurs comptes portent ce nom : '+res.ambiguous.join(', ')+'. Utilise l’identifiant Discord.';
-    if(!ko.length&&d.kind==='gradeGrant'&&S.drawer===d)closeDrawer()}})};
+    if(!ko.length&&!d.id&&S.drawer===d)closeDrawer()}})};
+/** Confirme puis retire ; `via` : façon dont il l'a eu, si on la connaît. */
+async function takeFrom(b,type,g,id,name,via,done){var h=HOLD[type];
+  if(!(await confirmBox({title:'Retirer « '+h.name(g)+' » à '+name+' ?',text:type==='grades'?'Il ne pourra plus l’obtenir tout seul ni avec un code. Tu pourras le lui offrir à nouveau.':(via==='shop'?'Il l’a acheté avec ses Éclats : ils ne lui seront <b>pas rendus</b>. ':via?'':'S’il l’a acheté, ses Éclats ne lui seront pas rendus. ')+'Un code encore valable le lui redonnerait. Tu pourras le lui offrir à nouveau.',ok:'Retirer le '+h.one,danger:true})))return;
+  run(b,h.take,{id:g.id,player:id},null,{ok:h.name(g)+' retiré à '+name,target:name+' · '+h.name(g),after:function(){g.owners=Math.max(0,(g.owners||0)-1);done()}})}
 /** Le Worker attend l'identifiant du compte : un pseudo est d'abord cherché, et doit correspondre exactement. */
-ACT.gradeUngrant=async function(b){var d=S.drawer,x=d.draft,g=byId(GR.list,d.id),q=String(x.out||'').trim();x.grantErr='';
-  if(!q){x.grantErr='indique le joueur à qui retirer le grade.';renderDrawer();return}
+ACT.takeBack=async function(b){var type=b.dataset.type,h=HOLD[type],d=S.drawer,x=d.draft,g=byId(h.list(),d.id),q=String(x.out||'').trim();x.grantErr='';
+  if(!q){x.grantErr='indique le joueur à qui retirer le '+h.one+'.';renderDrawer();return}
   var id=/^\d{5,25}$/.test(q)?q:'',name=q;
   if(!id&&!CFG.simulate){
     b.classList.add('busy');
@@ -7236,8 +7260,20 @@ ACT.gradeUngrant=async function(b){var d=S.drawer,x=d.draft,g=byId(GR.list,d.id)
     var hit=(r&&r.users||[]).filter(function(u){return String(u.pseudo||'').toLowerCase()===low||String(u.minecraft_username||'').toLowerCase()===low});
     if(hit.length!==1){x.grantErr=r&&r.ok===false?r.error:hit.length?'plusieurs comptes portent ce nom : utilise l’identifiant Discord.':'joueur introuvable : « '+q+' ».';if(S.drawer===d)renderDrawer();return}
     id=hit[0].discord_id;name=hit[0].pseudo||q}
-  if(!(await confirmBox({title:'Retirer « '+g.name+' » à '+name+' ?',text:'Il ne pourra plus l’obtenir tout seul ni avec un code. Tu pourras le lui offrir à nouveau.',ok:'Retirer le grade',danger:true})))return;
-  run(b,'gradeUngrant',{id:g.id,player:id||q},null,{ok:'Grade retiré à '+name,target:name+' · '+g.name,after:function(){g.owners=Math.max(0,(g.owners||0)-1);x.out=''}})};
+  takeFrom(b,type,g,id||q,name,'',function(){x.out=''})};
+ACT.openHolders=function(b){var d={kind:'holders',type:b.dataset.type,draft:{ref:b.dataset.id||''}};openDrawer(d);loadHolders(d)};
+ACT.holdersReload=function(){loadHolders(S.drawer)};
+async function loadHolders(d){var h=HOLD[d.type];d.rows=null;d.err='';renderDrawer();
+  try{
+    if(CFG.simulate)d.rows=h.list().slice(0,3).flatMap(function(k,i){return ['Rexi','Elit722'].slice(0,2-i%2).map(function(p,j){return {ref:k.id,player:'10000000000000000'+j,pseudo:p,mc:null,via:j?'code':'staff',at:'2026-12-2'+(i+1)+'T12:00:00Z'}})});
+    else{var r=await window.apiFetch(ROUTES[h.get][1],'GET');
+      if(!r||!Array.isArray(r.holders))throw new Error(r&&r.status===404?'le module « relink-holders » n’est pas installé dans le Worker.':r&&r.error||'réponse invalide.');
+      d.rows=r.holders}
+    h.list().forEach(function(k){k.owners=d.rows.filter(function(p){return p.ref===k.id}).length});
+  }catch(e){d.err=e.message||String(e)}
+  render();if(S.drawer===d)renderDrawer()}
+ACT.takeRow=function(b){var d=S.drawer,h=HOLD[d.type],p=d.rows.filter(function(r){return r.ref===b.dataset.ref&&r.player===b.dataset.player})[0],g=byId(h.list(),b.dataset.ref);if(!p||!g)return;
+  takeFrom(b,d.type,g,p.player,p.pseudo||p.player,p.via,function(){d.rows=d.rows.filter(function(r){return r!==p})})};
 ACT.gradeImgClear=function(){var x=S.drawer.draft;x.image=null;x.imgName='';renderDrawer()};
 /** Image ramenée à 32 × 32 en PNG ; couleurs simplifiées si le fichier dépasse la limite du Worker (4096 caractères). */
 FILE.gradeImg=async function(f){var d=S.drawer;
@@ -7400,7 +7436,7 @@ function applyLauncherState(state){
   DB.packFiles=list('pack_files');
   DB.skinCodes=list('skin_codes');
   var grants=list('skin_grants');
-  DB.lskins.forEach(function(k){k.owners=grants.filter(function(g){return g.skinId===k.id}).length});
+  DB.lskins.forEach(function(k){var seen={};grants.forEach(function(g){if(g.skinId===k.id)seen[g.discordId||g.player]=1});k.owners=Object.keys(seen).length});
   DB.mcSkins=list('mc_skins');
   DB.reports=list('reports').map(function(item){return Object.assign({who:'',reason:'',where:'',by:'',when:'',state:'open',apps:[]},item)});
   var revisions=Array.isArray(state.revisions)?state.revisions:[];
